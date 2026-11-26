@@ -1,0 +1,25 @@
+name: CI - Eventos API
+
+on:
+  push:
+    branches: [ main, feat/*, claude/* ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 8 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+          cache: maven
+
+      - name: Compilar e executar testes unitários
+        run: ./mvnw -B test -Dtest=CrudEventoServiceTest,AuthControllerTest

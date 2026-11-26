@@ -64,11 +64,13 @@ public class SecurityConfig {
                 // Preflight do CORS
                 .antMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
-                // Autenticação: /auth/me exige estar logado, o resto é público
+                // Autenticação: /auth/me e /auth/alterar-senha exigem estar logado, o resto é público
                 .antMatchers(HttpMethod.GET, "/auth/me").authenticated()
+                .antMatchers(HttpMethod.PUT, "/auth/alterar-senha").authenticated()
                 .antMatchers(HttpMethod.POST, "/auth/login", "/auth/logout", "/auth/cadastro").permitAll()
 
-                // Eventos: leitura pública, criar exige login, editar/excluir só ADMIN
+                // Eventos: exportação Excel só para ADMIN, leitura pública, criar exige login, editar/excluir só ADMIN
+                .antMatchers(HttpMethod.GET, "/eventos/excel").hasRole("ADMIN")
                 .antMatchers(HttpMethod.GET, "/eventos/**").permitAll()
                 .antMatchers(HttpMethod.POST, "/eventos/**").authenticated()
                 .antMatchers(HttpMethod.PUT, "/eventos/**").hasRole("ADMIN")

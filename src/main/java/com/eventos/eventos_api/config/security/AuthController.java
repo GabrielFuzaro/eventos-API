@@ -13,6 +13,7 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -71,6 +72,26 @@ public class AuthController {
     @GetMapping("/me") //Usuário logado (o front não consegue ler o cookie HttpOnly, então pergunta aqui)
     public UsuarioOutput usuarioLogado(Authentication authentication) {
         return usuarioAssembler.toOutput(buscarUsuario(authentication.getName()));
+    }
+
+    @PutMapping("/alterar-senha")
+    public ResponseEntity<Void> alterarSenha(
+        @Valid @RequestBody AlterarSenhaRequest request,
+        Authentication authentication
+    ) {
+        Usuario usuario = buscarUsuario(authentication.getName());
+
+        if (!passwordEncoder.matches(request.getSenhaAtual(), usuario.getSenha())) {
+            throw new NegocioException("A senha atual informada está incorreta.");
+        }
+
+        if (passwordEncoder.matches(request.getNovaSenha(), usuario.getSenha())) {
+            throw new NegocioException("A nova senha deve ser diferente da senha atual.");
+        }
+
+        usuario.setSenha(passwordEncoder.encode(request.getNovaSenha()));
+        usuarioRepository.save(usuario);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/cadastro")

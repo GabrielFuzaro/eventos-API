@@ -1,23 +1,27 @@
 package com.eventos.eventos_api.controller;
 
-import com.eventos.eventos_api.domain.model.Categoria;
-import com.eventos.eventos_api.domain.service.CategoriaService;
-import lombok.AllArgsConstructor;
-import org.springframework.stereotype.Controller;
+import java.util.List;
+
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
+import com.eventos.eventos_api.assembler.CategoriaAssembler;
+import com.eventos.eventos_api.domain.service.CategoriaService;
+import com.eventos.eventos_api.model.output.CategoriaOutput;
+
+import lombok.AllArgsConstructor;
 
 @RestController
 @AllArgsConstructor
 @RequestMapping("/categorias")
 public class CategoriaController {
+
     private CategoriaService categoriaService;
+    private CategoriaAssembler categoriaAssembler;
 
     @GetMapping
-    public List<Categoria> listarTodas(){
-        return categoriaService.listarTodasCatorias();
+    public List<CategoriaOutput> listarTodas() {
+        return categoriaAssembler.toCollectionOutput(categoriaService.listarTodasCatorias());
     }
 }

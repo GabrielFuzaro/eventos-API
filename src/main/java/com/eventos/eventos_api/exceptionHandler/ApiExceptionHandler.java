@@ -22,6 +22,7 @@ import com.eventos.eventos_api.domain.exception.MuitasTentativasException;
 import com.eventos.eventos_api.domain.exception.NegocioException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.mapping.PropertyReferenceException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import lombok.AllArgsConstructor;
@@ -93,6 +94,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler{  //Só 
     @ExceptionHandler(MuitasTentativasException.class)
     public ResponseEntity<Object> handleMuitasTentativasException(MuitasTentativasException ex, WebRequest request){
         return responder(ex, HttpStatus.TOO_MANY_REQUESTS, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(PropertyReferenceException.class)
+    public ResponseEntity<Object> handlePropertyReferenceException(PropertyReferenceException ex, WebRequest request){
+        return responder(ex, HttpStatus.BAD_REQUEST, "Não foi possível ordenar pelo campo informado.", request);
     }
 
     @ExceptionHandler(Exception.class) //Qualquer erro inesperado: registra no log e não expõe detalhes internos
