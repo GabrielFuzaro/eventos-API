@@ -1,189 +1,156 @@
 # CLAUDE.md — Eventos API
 
-API REST em Spring Boot para gerenciar eventos, participantes, categorias e lista de espera.
-O front-end Angular que consome esta API fica no repositório `eventos-Front`.
+API REST corporativa em Spring Boot para gerenciar eventos, participantes, categorias, lista de espera, indicadores administrativos e autenticação segura com JWT em cookie HttpOnly.
+O front-end Angular institucional que consome esta API fica no repositório `eventos-Front`.
 
-## Stack e comandos
+---
 
-- **Java 8** (`<java.version>8</java.version>`): não use `var`, `List.of`, `Optional.isEmpty`, records, text blocks
-  nem nada além do Java 8.
-- Spring Boot 2.7.18, Spring Data JPA/Hibernate, Spring Security + JWT (jjwt), Flyway, MySQL,
-  Lombok, ModelMapper, Apache POI (Excel), Bean Validation (`javax.validation`, não `jakarta`).
-- Pacotes de persistência e transação: `javax.persistence.*` e `javax.transaction.Transactional`
-  (é o padrão do projeto, mantenha).
+## 1. Stack Tecnológica e Comandos do Terminal
+
+- **Java 8** (`<java.version>8</java.version>`): **Restrição absoluta:** não use recursos de versões posteriores como `var`, `List.of`, `Optional.isEmpty`, records, text blocks nem switch expressions.
+- **Spring Boot 2.7.18**, Spring Data JPA/Hibernate, Spring Security + JWT (jjwt), Flyway, MySQL, Lombok, ModelMapper, Apache POI (exportação Excel).
+- **Namespaces:** Bean Validation (`javax.validation.*`), Persistência e Transações (`javax.persistence.*` e `javax.transaction.Transactional`). **Não** utilizar pacotes `jakarta.*`.
+
+### Comandos Essenciais
 
 ```bash
-./mvnw -DskipTests compile      # compilar
-./mvnw spring-boot:run          # rodar (porta 8080)
-./mvnw test                     # testes
+# Compilar projeto
+./mvnw -DskipTests compile            # Linux/macOS
+.\mvnw.cmd -DskipTests compile        # Windows PowerShell
+
+# Executar a aplicação (porta 8080)
+./mvnw spring-boot:run                # Linux/macOS
+.\mvnw.cmd spring-boot:run            # Windows PowerShell
+
+# Executar bateria de testes automatizados
+./mvnw test                           # Linux/macOS
+.\mvnw.cmd test                       # Windows PowerShell
+
+# Executar testes específicos
+.\mvnw.cmd test "-Dtest=CrudEventoServiceTest,AuthControllerTest"
 ```
 
-Para rodar é preciso:
-- MySQL em `localhost:3306` (banco `Eventos`, criado automaticamente; usuário `root`, sem senha).
-- Variável de ambiente `JWT_SECRET` com pelo menos 32 caracteres (HS256). Sem ela a API não sobe.
+### Pré-requisitos de Execução Local
+- MySQL ativo em `localhost:3306` (banco `Eventos`, criado automaticamente; usuário `root`, sem senha por padrão).
+- Variável de ambiente `JWT_SECRET` com no mínimo 32 caracteres (HS256).
 
-Variáveis de ambiente (todas, exceto `JWT_SECRET`, têm padrão para desenvolvimento local):
+| Variável | Padrão Local | Finalidade |
+|---|---|---|
+| `JWT_SECRET` | (obrigatória) | Chave de assinatura criptográfica do JWT (mínimo 32 caracteres) |
+| `JWT_EXPIRACAO_MINUTOS` | `60` | Tempo de expiração do token e do cookie |
+| `JWT_COOKIE_SEGURO` | `false` | Flag `Secure` do cookie (`true` em produção HTTPS) |
+| `CORS_ORIGENS` | `http://localhost:4200` | Origens web permitidas pelo CORS |
+| `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` | MySQL local, `root`, vazia | Conexão com o banco de dados |
+| `ADMIN_USERNAME` / `ADMIN_SENHA` | `admin` / `123456` | Conta de administrador inicial criada pelo DataInitializer |
+| `SHOW_SQL` | `false` | Habilita logs das queries SQL geradas pelo Hibernate |
 
-| Variável                | Padrão                    | Uso                                                    |
-|-------------------------|---------------------------|--------------------------------------------------------|
-| `JWT_SECRET`            | (obrigatória)             | Chave de assinatura do JWT, mínimo 32 caracteres       |
-| `JWT_EXPIRACAO_MINUTOS` | `60`                      | Validade do token e do cookie                          |
-| `JWT_COOKIE_SEGURO`     | `false`                   | Flag `Secure` do cookie. **`true` em produção (HTTPS)**|
-| `CORS_ORIGENS`          | `http://localhost:4200`   | Origens do front permitidas, separadas por vírgula     |
-| `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` | MySQL local, `root`, vazia | Conexão com o banco                 |
-| `ADMIN_USERNAME` / `ADMIN_SENHA` | `admin` / `123456` | Admin criado na primeira subida. **Troque fora do ambiente local** |
-| `SHOW_SQL`              | `false`                   | Loga o SQL gerado pelo Hibernate                       |
+---
 
-Nunca coloque valores reais desses segredos no `application.properties` nem em commits.
+## 2. Restrições Absolutas e Inegociáveis
 
-## Arquitetura (camadas)
+1. **NUNCA USAR DOCKER:**
+   - Este projeto não utiliza Docker, containers, Dockerfiles, docker-compose ou Nginx em container.
+   - Não crie arquivos Docker nem sugira fluxos baseados em containerização. O banco roda em MySQL nativo/serviço local e a API via Maven Wrapper nativo.
+2. **NÃO REALIZAR GIT PUSH DIRETO:**
+   - Nunca realize `git push` sem que o usuário aprove e solicite explicitamente.
+   - Trabalhe com commits atômicos e bem descritos em português.
+
+---
+
+## 3. Arquitetura em Camadas
 
 ```
 com.eventos.eventos_api
-├── controller/            # Endpoints REST. Só recebem input, chamam service e devolvem output
+├── controller/            # Endpoints REST (recebem input, delegam a service e retornam output)
 ├── domain/
-│   ├── model/             # Entidades JPA + regras do próprio domínio (ex.: Evento.encerrar(), Evento.jaOcorreu())
-│   ├── repository/        # Interfaces Spring Data JPA
-│   ├── service/           # Regras de negócio e transações
+│   ├── model/             # Entidades JPA e regras do domínio (Evento, Participante, ListaEspera, Categoria, Usuario)
+│   ├── repository/        # Repositórios Spring Data JPA
+│   ├── service/           # Regras de negócio, cálculos e transações (@Transactional)
 │   └── exception/         # NegocioException (400) e EntidadeNaoEncontradaException (404)
-├── model/input/           # DTOs de entrada (*Input)
+├── model/input/           # DTOs de entrada (*Input) com Bean Validation
 ├── model/output/          # DTOs de saída (*Output)
-├── assembler/             # Conversão Entity -> Output (*Assembler)
-├── exceptionHandler/      # ApiExceptionHandler (@ControllerAdvice) + Problema
-└── config/                # CORS, ModelMapper, segurança (JWT, filtros, usuário admin inicial)
+├── assembler/             # Conversores Entity -> Output (*Assembler)
+├── exceptionHandler/      # ApiExceptionHandler (@ControllerAdvice) padronizando respostas em Problema
+└── config/                # CORS, ModelMapper, SecurityConfig, filtros JWT e inicializadores
 ```
 
-### Regras de projeto
+---
 
-- **Nunca exponha entidades** nos controllers: entrada por `*Input`, saída por `*Output` montado num `*Assembler`.
-- **Regra de negócio fica no service** (ou na entidade, se for do próprio domínio), nunca no controller.
-- Métodos de service que alteram dados levam `@Transactional`.
-- Injeção de dependência por construtor com `@AllArgsConstructor` (padrão do projeto).
-- **Cuidado com dependência circular entre services.** `ParticipanteService` depende de `CrudEventoService`
-  e de `ListaEsperaService`, e `CrudEventoService` depende de `ListaEsperaService`. Por isso `ListaEsperaService`
-  usa os repositories diretamente e **não pode** depender de `CrudEventoService` nem de `ParticipanteService`.
-- Erros de regra de negócio: `throw new NegocioException("mensagem")` → HTTP 400.
-  Recurso inexistente: `EntidadeNaoEncontradaException` → HTTP 404.
-  O corpo do erro é um `Problema` (`status`, `dataHora`, `titulo`, `campos`). O front exibe `titulo`,
-  então **a mensagem deve ser em português e legível para o usuário final**.
-- Listagens usam `Pageable` / `Page<>` (o front envia `page`, `size` e `sort`).
-- Nomes de classes, métodos, variáveis, rotas e mensagens em **português**, seguindo o padrão existente
-  (`cadastrar`, `listar...`, `buscar...`, `excluir...`). Alguns campos usam snake_case por herança
-  (`data_evento`, `capacidade_maxima`) porque o front já depende deles. Não renomeie.
-- Comentários curtos com `//` explicando o "porquê" são o padrão do projeto.
+## 4. Regras Arquiteturais e Padrões de Projeto
 
-### Banco de dados (Flyway)
+- **Isolamento de Entidades:**
+  - **Nunca exponha entidades JPA diretamente nos controllers.**
+  - Entrada exclusivamente via DTOs de entrada (`*Input`) e saída via DTOs de saída (`*Output`), convertidos por assemblers (`*Assembler`).
+  - Categorias utilizam `CategoriaOutput` e `CategoriaAssembler`.
+- **Regras de Negócio no Service:**
+  - Controllers não contêm regras de negócio nem lógica de persistência.
+  - Métodos de escrita levam `@Transactional`.
+- **Injeção de Dependências:**
+  - Por construtor utilizando `@AllArgsConstructor` do Lombok.
+  - **Atenção a dependências circulares:** `ParticipanteService` e `CrudEventoService` usam `ListaEsperaService`. Portanto, `ListaEsperaService` consome repositories diretamente e não deve injetar `CrudEventoService` nem `ParticipanteService`.
+- **Tratamento de Exceções Corporativo:**
+  - Erros de regra de negócio: `throw new NegocioException("mensagem")` → HTTP 400.
+  - Recurso não localizado: `EntidadeNaoEncontradaException` → HTTP 404.
+  - Propriedade de ordenação inválida: `PropertyReferenceException` tratada no `ApiExceptionHandler` → HTTP 400.
+  - O corpo da resposta segue o modelo `Problema` (`status`, `dataHora`, `titulo`, `campos`). As mensagens devem ser claras e em português para exibição direta no front.
+- **Paginação:**
+  - Endpoints de listagem utilizam `Pageable` e devolvem `Page<*Output>` ordenados.
+- **Banco de Dados (Flyway):**
+  - Migrações em `src/main/resources/db/migration`, nomeadas `V0NN__descricao-com-hifens.sql`.
+  - **Nunca modifique uma migration já executada.** Alterações de schema exigem uma nova migration sequencial.
+  - O schema é controlado exclusivamente pelo Flyway (`ddl-auto` nunca cria tabelas).
 
-- Migrations em `src/main/resources/db/migration`, nomeadas `V0NN__descricao-com-hifens.sql`.
-- **Nunca edite uma migration que já existe.** Toda mudança de schema é uma nova migration com o próximo número.
-- O schema é controlado só pelo Flyway: não use `ddl-auto` para criar tabelas.
-- Ao excluir uma entidade com filhos (FK), apague os filhos antes (ex.: a lista de espera antes do evento).
+---
 
-### Segurança
+## 5. Matriz de Segurança e Controle de Acesso (RBAC)
 
-| Rota                                                    | Acesso       |
-|---------------------------------------------------------|--------------|
-| `POST /auth/login`, `/auth/logout`, `/auth/cadastro`    | público      |
-| `GET /auth/me`                                          | autenticado  |
-| `GET /eventos/**`                                       | público      |
-| `POST /eventos/**`                                      | autenticado  |
-| `PUT` / `DELETE /eventos/**`                            | `ADMIN`      |
-| `GET /participantes/evento/**`, `/participantes/quantidade/**` | autenticado (emails mascarados para `USER`) |
-| `GET /participantes`, `/participantes/{id}`, `/participantes/excel` | `ADMIN` |
-| `POST /participantes/**`                                | autenticado  |
-| `DELETE /participantes/**`                              | `ADMIN`      |
-| `GET /lista-espera/**`                                  | autenticado (emails mascarados para `USER`) |
-| `POST /lista-espera/**`                                 | autenticado  |
-| `DELETE /lista-espera/**`                               | `ADMIN`      |
-| qualquer outra rota                                     | autenticado  |
+| Rota | Método | Acesso | Descrição |
+|---|---|---|---|
+| `/auth/login` | POST | Público | Autenticação e emissão de cookie HttpOnly `eventos_token` |
+| `/auth/logout` | POST | Público | Encerramento de sessão e limpeza do cookie |
+| `/auth/cadastro` | POST | Público | Cadastro de novo usuário cidadão (papel `USER`) |
+| `/auth/me` | GET | Autenticado | Dados do usuário logado (`username`, `role`) |
+| `/auth/alterar-senha` | PUT | Autenticado | Alteração de senha do próprio usuário logado |
+| `/categorias` | GET | Público | Lista de categorias (`CategoriaOutput`) |
+| `/eventos` | GET | Público | Listagem paginada de eventos públicos |
+| `/eventos/{id}` | GET | Público | Detalhes de um evento específico |
+| `/eventos` | POST | Autenticado | Criação de evento |
+| `/eventos/{id}` | PUT | `ADMIN` | Edição completa de evento |
+| `/eventos/{id}` | DELETE | `ADMIN` | Exclusão de evento (permitida apenas sem participantes) |
+| `/eventos/indicadores` | GET | `ADMIN` | Indicadores e métricas de eventos para o CMS |
+| `/eventos/excel` | GET | `ADMIN` | Relatório consolidado em planilha Excel (.xlsx) |
+| `/participantes/evento/{id}` | GET | Autenticado | Participantes do evento (emails mascarados para `USER`) |
+| `/participantes/quantidade/{id}`| GET | Autenticado | Quantidade de participantes inscritos |
+| `/participantes` | GET | `ADMIN` | Listagem geral de participantes |
+| `/participantes/{id}` | GET | `ADMIN` | Detalhes de participante |
+| `/participantes/excel` | GET | `ADMIN` | Relatório Excel dos participantes de um evento |
+| `/participantes` | POST | Autenticado | Inscrição em evento aberto |
+| `/participantes/{id}` | DELETE | `ADMIN` | Cancelamento/remoção de participante |
+| `/lista-espera/**` | GET | Autenticado | Consulta de lista de espera (emails mascarados para `USER`) |
+| `/lista-espera` | POST | Autenticado | Inscrição em lista de espera (evento lotado) |
+| `/lista-espera/{id}` | DELETE | `ADMIN` | Remoção manual de pessoa da fila |
+| Qualquer outra rota | Qualquer | Autenticado | Bloqueio defensivo padrão |
 
-- Toda rota nova deve ser declarada em `SecurityConfig` com o nível de acesso correto. A primeira regra que casar vale,
-  então regras mais específicas vêm antes das genéricas.
-- **Token em cookie HttpOnly.** O login grava o JWT no cookie `eventos_token` (`HttpOnly`, `SameSite=Strict`, `Path=/`,
-  `Secure` quando `JWT_COOKIE_SEGURO=true`) e o corpo da resposta traz só `{ username, role }`. **Nunca devolva o token
-  no corpo** nem o guarde em `localStorage`/`sessionStorage` no front. O `JwtAuthFilter` lê o cookie e, como alternativa
-  para ferramentas como o Postman, o header `Authorization: Bearer`.
-- O JWT é assinado com HS256, tem emissor `eventos-api` e expira em `JWT_EXPIRACAO_MINUTOS`. O usuário e o papel são
-  buscados no banco a cada requisição (usuário excluído perde o acesso; mudança de papel vale na hora).
-- **CSRF:** desabilitado no Spring porque a API é stateless e o cookie é `SameSite=Strict`. O CORS só aceita as origens de
-  `CORS_ORIGENS` (nunca `*`, obrigatório com `allowCredentials`); requisições de outras origens recebem 403.
-- **Força bruta:** 5 senhas erradas para o mesmo usuário e IP bloqueiam o login por 15 minutos (HTTP 429,
-  `LoginTentativaService`, em memória).
-- Respostas 401/403 do Spring Security saem no formato `Problema`. Login errado responde sempre
-  "Usuário ou senha inválidos." (não revela se o usuário existe). Erros inesperados respondem 500 com mensagem genérica
-  e o detalhe vai só para o log.
-- Cabeçalhos de segurança: os padrões do Spring (`nosniff`, `X-Frame-Options: DENY`, cache-control) mais
-  `Content-Security-Policy: default-src 'none'` e `Referrer-Policy: no-referrer`.
-- **Dados pessoais:** para quem não é `ADMIN`, emails de participantes e da lista de espera saem mascarados
-  (`Privacidade.mascararEmail`). Lista completa e Excel só para `ADMIN`.
-- Todo `*Input` e request de autenticação tem Bean Validation com mensagens em português, e o controller usa `@Valid`.
+---
 
-## Regras de negócio
+## 6. Autenticação e Segurança Defensiva
 
-### Eventos
-- Campos obrigatórios: nome (até 30 caracteres), local (até 30), capacidade máxima, data do evento e categoria.
-- **Não é permitido cadastrar nem editar um evento com data no passado.**
-- Status (`StatusEvento`):
-  - `ABERTO`: tem vagas.
-  - `LOTADO`: participantes ≥ capacidade máxima.
-  - `ENCERRADO`: a data já passou. O `EncerramentoAutomaticoService` roda a cada 60s e encerra eventos
-    `ABERTO`/`LOTADO` com `data_evento` anterior a agora.
-- O status `ABERTO`/`LOTADO` é **sempre recalculado** pela quantidade de participantes. Nunca é escolhido pelo usuário.
-- Um evento "já ocorreu" (`Evento.jaOcorreu()`) se está `ENCERRADO` **ou** se a data já passou,
-  mesmo que o job ainda não tenha rodado.
-- **Só é possível excluir eventos sem participantes inscritos.**
-- Ao editar um evento, o status é recalculado. Se a capacidade aumentar, as novas vagas são preenchidas
-  pela lista de espera.
+- **Token em Cookie HttpOnly:**
+  - O login grava o JWT no cookie `eventos_token` (`HttpOnly`, `SameSite=Strict`, `Path=/`, `Secure` configurável). O corpo da resposta nunca expõe o token.
+  - O `JwtAuthFilter` autentica via cookie e aceita header `Authorization: Bearer` como alternativa.
+- **Proteção contra Força Bruta:**
+  - O `LoginTentativaService` bloqueia tentativas por 15 minutos (HTTP 429) após 5 falhas consecutivas de senha para o mesmo usuário e IP.
+- **Mascaramento de Dados Pessoais (LGPD):**
+  - Usuários com papel `USER` recebem emails de terceiros mascarados (`Privacidade.mascararEmail`).
 
-### Participantes
-- Nome (até 30) e email (até 40) são obrigatórios.
-- O mesmo email não pode se inscrever duas vezes no mesmo evento, nem estar ao mesmo tempo como
-  participante e na lista de espera desse evento.
-- Não é possível se inscrever em evento `LOTADO` (a pessoa deve usar a lista de espera)
-  nem em evento que já ocorreu.
-- Somente `ADMIN` exclui participantes.
-- A exportação para Excel (`GET /participantes/excel?eventoId=`) é só para `ADMIN` e inclui apenas participantes,
-  não a lista de espera.
+---
 
-### Lista de espera
-- Só se entra na lista de espera se o evento **está lotado e ainda não ocorreu**.
-- A fila é por ordem de chegada (id crescente; o `id` é auto incremento). A posição 1 é a próxima a ser chamada.
-- **Quando um participante sai, o primeiro da fila vira participante automaticamente** e sai da fila
-  (`ListaEsperaService.preencherVagas`). Isso só acontece se o evento ainda não ocorreu.
-- `preencherVagas` também é chamado ao editar o evento (aumento de capacidade) e sempre recalcula o status.
-- Somente `ADMIN` remove pessoas da fila.
-- Ao excluir o evento, a fila dele é apagada antes.
-- Nenhuma notificação é enviada a quem é promovido.
+## 7. Padrão de Commits
 
-### Categorias
-- Categorias base vêm da migration V007 (Palestra, Workshop, Show, Curso, Networking, Esporte).
-- Todo evento precisa de uma categoria existente.
-
-### Usuários e autenticação
-- Papéis: `ADMIN` e `USER`. `POST /auth/cadastro` sempre cria `USER`.
-- Cadastro: usuário com 3 a 50 caracteres (letras, números, `.`, `-`, `_`) e senha com 8 a 100 caracteres.
-- Na inicialização, o `DataInitializer` cria o admin com `ADMIN_USERNAME`/`ADMIN_SENHA` se ele não existir.
-  O padrão `admin`/`123456` é só para desenvolvimento e gera um aviso no log.
-- `POST /auth/login` grava o JWT no cookie HttpOnly e devolve `{ username, role }`. `POST /auth/logout` apaga o cookie.
-  `GET /auth/me` devolve o usuário logado.
-- Senhas sempre com `BCryptPasswordEncoder`. Nunca devolva a senha em nenhum output.
-
-## Regras de commit
-
-- Mensagens em **português**, no formato Conventional Commits: `tipo: descrição curta no imperativo/presente`.
-  - `feat:` nova funcionalidade
-  - `fix:` correção de bug
-  - `refactor:` mudança de código sem mudar comportamento
-  - `docs:` documentação (README, CLAUDE.md, comentários)
-  - `chore:` build, dependências, configuração
-  - `test:` testes
-  - `style:` formatação, sem mudança de lógica
-- Primeira linha com até ~72 caracteres, em minúsculas e sem ponto final.
-  Ex.: `feat: lista de espera para eventos lotados`.
-- Se precisar, deixe uma linha em branco e detalhe em tópicos (`- ...`) o que mudou e por quê.
-- Um commit por assunto. Não misture funcionalidade com refatoração não relacionada.
-- O código precisa compilar (`./mvnw -DskipTests compile`) antes do commit.
-- Nunca faça commit de segredos (`JWT_SECRET`, senhas reais), de `target/` ou de arquivos da IDE.
-- Mudanças que alteram contrato da API (rotas, campos de input/output) devem ser acompanhadas
-  da mudança correspondente no `eventos-Front`, de preferência com o mesmo nome de branch nos dois repositórios.
-- Trabalhe em branch própria e abra Pull Request para a `main`. Não faça push direto na `main`.
+Mensagens em **português (pt-BR)** no padrão Conventional Commits:
+- `feat:` Nova funcionalidade ou endpoint
+- `fix:` Correção de bug ou regra de negócio
+- `refactor:` Mudança estrutural sem alteração de contrato
+- `test:` Testes unitários ou de integração
+- `docs:` Alterações em documentação (`README.md`, `CLAUDE.md`, `GEMINI.md`)
+- `chore:` Dependências, Flyway ou configurações
