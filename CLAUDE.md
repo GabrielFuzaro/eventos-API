@@ -2,6 +2,7 @@
 
 API REST corporativa em Spring Boot para gerenciar eventos, participantes, categorias, lista de espera, indicadores administrativos e autenticação segura com JWT em cookie HttpOnly.
 O front-end Angular institucional que consome esta API fica no repositório `eventos-Front`.
+Segue integralmente os padrões de Engenharia Corporativa da skill unificada **`codiub-design`** (`references/engineering.md`): isolamento em camadas, DTOs `*Input`/`*Output` + `*Assembler`, tratamento global `Problema`, RBAC, JWT em cookie `HttpOnly` (`SameSite=Strict`), mascaramento LGPD, rate limit `HTTP 429`, migrations Flyway, testes automatizados e execução 100% nativa sem Docker.
 
 ---
 
@@ -145,9 +146,10 @@ com.eventos.eventos_api
 
 ---
 
-## 7. Padrão de Commits
+## 7. Padrão de Commits e Testes Automatizados
 
-Mensagens em **português (pt-BR)** no padrão Conventional Commits:
+- **Suíte de Testes (8 testes unitários):** `CrudEventoServiceTest` (5 testes cobrindo indicadores filtrados por categoria/período, período invertido, exportação `.xlsx` com `colunasOcultas`, lista vazia e filtros) e `AuthControllerTest` (3 testes cobrindo alteração de senha, senha atual incorreta e senha repetida), usando `src/test/resources/application.properties` isolado.
+- Mensagens em **português (pt-BR)** no padrão Conventional Commits:
 - `feat:` Nova funcionalidade ou endpoint
 - `fix:` Correção de bug ou regra de negócio
 - `refactor:` Mudança estrutural sem alteração de contrato
